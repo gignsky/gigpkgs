@@ -2,7 +2,7 @@
 let
   pkg = pkgs.stdenv.mkDerivation {
     pname = "inputman";
-    version = "0.4.0";
+    version = "0.4.1";
 
     src = ./.;
 
@@ -169,6 +169,26 @@ pkg
           fi
 
           echo "version_changes verified" > $out
+        '';
+
+    intermediate-versions =
+      pkgs.runCommand "inputman-intermediate-versions-test"
+        {
+          buildInputs = [ pkg ];
+        }
+        ''
+          set -e
+          tags=$'v0.2.17\taaa\nv0.2.18\tbbb\nv0.2.19\tccc\nv0.2.20-dev\tddd\nv0.2.20\teee\nv0.2.21\tfff\nv0.2.9\tggg\nlatest\thhh'
+          expected=$'0.2.18\tbbb\n0.2.19\tccc\n0.2.20\teee'
+
+          # Strictly between, oldest first, pre-releases and non-versions skipped.
+          test "$(inputman __intermediate-versions 0.2.17 0.2.21 <<<"$tags")" = "$expected"
+          # Direction-independent (branching back to an older release).
+          test "$(inputman __intermediate-versions 0.2.21 0.2.17 <<<"$tags")" = "$expected"
+          # Adjacent versions have nothing in between.
+          test -z "$(inputman __intermediate-versions 0.2.20 0.2.21 <<<"$tags")"
+
+          echo "intermediate_release_versions verified" > $out
         '';
 
     news-entry-version-diff =
