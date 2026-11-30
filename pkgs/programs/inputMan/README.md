@@ -96,7 +96,10 @@ string like `0.2.5` back to the exact rev it came from.
 whenever they move `<name>`'s own version forward — for *both* the version
 being left behind and the one just moved to — so every version a gigpkgs
 input has ever actually run at stays available by name, not just the ones
-you explicitly `pin`.
+you explicitly `pin`. When the move jumps several releases at once (say
+`0.2.17 -> 0.2.21`), every upstream release tag strictly in between
+(`v0.2.18`, `v0.2.19`, `v0.2.20`) is materialized as well, so no release is
+skipped. Pre-release tags such as `v0.2.20-dev` are left out.
 
 `inputman versions <name>` lists both sources (upstream tags, and anything
 recorded locally that isn't one) and marks which ones already have a

@@ -2194,6 +2194,10 @@ cmd_update() {
   if [[ -n "$before_primary" && -n "$after_primary" && "$before_primary" != "$after_primary" ]]; then
     archived_alias=$(materialize_version_package "$name" "$before_primary" "$before_rev")
     [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
+    # Every upstream release skipped over in between, oldest first.
+    while IFS= read -r archived_alias; do
+      [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
+    done < <(materialize_intermediate_versions "$name" "$before_primary" "$after_primary")
     archived_alias=$(materialize_version_package "$name" "$after_primary" "$after_rev")
     [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
   fi
@@ -2416,6 +2420,73 @@ materialize_version_package() {
   git add flake.nix flake.lock "$file" 2>/dev/null || true
   ok "Materialized '${alias}'" >&2
   printf '%s' "$alias"
+}
+
+# Given two versions and a "tag<TAB>rev" list on stdin, print the release tags
+# that lie strictly between them (in either direction), oldest first, as
+# "version<TAB>rev" with any leading 'v' dropped from the version. Pre-release
+# tags (anything with a '-' suffix, e.g. v0.2.20-dev) are skipped: they're
+# rolling-branch markers, not releases the bare package would have shipped.
+intermediate_release_versions() {
+  local a="${1#v}" b="${2#v}"
+  [[ -n "$a" && -n "$b" && "$a" != "$b" ]] || return 0
+  local lo hi
+  lo=$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -n1)
+  [[ "$lo" == "$a" ]] && hi="$b" || hi="$a"
+
+  local tag rev ver
+  local -a found=()
+  while IFS=$'\t' read -r tag rev; do
+    [[ -n "$tag" && -n "$rev" ]] || continue
+    ver="${tag#v}"
+    [[ "$ver" =~ ^[0-9]+(\.[0-9]+)*$ ]] || continue
+    [[ "$ver" == "$lo" || "$ver" == "$hi" ]] && continue
+    [[ "$(printf '%s\n%s\n' "$lo" "$ver" | sort -V | head -n1)" == "$lo" ]] || continue
+    [[ "$(printf '%s\n%s\n' "$ver" "$hi" | sort -V | head -n1)" == "$ver" ]] || continue
+    found+=("${ver}"$'\t'"${rev}")
+  done
+  [[ ${#found[@]} -gt 0 ]] && printf '%s\n' "${found[@]}" | sort -V -k1,1
+  return 0
+}
+
+# Upstream tags of a github-type input as "tag<TAB>peeled-commit-rev" lines.
+upstream_tag_revs() {
+  local name="$1"
+  local owner repo
+  read -r owner repo < <(github_owner_repo "$name" "update") || return 0
+  local -A tag_rev=()
+  local raw_rev raw_ref tag
+  while IFS=$'\t' read -r raw_rev raw_ref; do
+    [[ "$raw_ref" == refs/tags/* ]] || continue
+    tag="${raw_ref#refs/tags/}"
+    if [[ "$tag" == *^\{\} ]]; then
+      tag="${tag%^\{\}}"
+      tag_rev["$tag"]="$raw_rev" # peeled commit sha wins over the tag object sha
+    elif [[ -z "${tag_rev[$tag]:-}" ]]; then
+      tag_rev["$tag"]="$raw_rev"
+    fi
+  done < <(git ls-remote --tags "https://github.com/${owner}/${repo}.git" 2>/dev/null)
+  for tag in "${!tag_rev[@]}"; do
+    printf '%s\t%s\n' "$tag" "${tag_rev[$tag]}"
+  done
+}
+
+# When an update/branch jumps the bare <name> package across several releases
+# at once (0.2.17 -> 0.2.21), materialize every upstream release tag in
+# between too, so none of them is skipped. Prints each alias it created, one
+# per line. Only github-type inputs have tags to look at; others are a no-op.
+materialize_intermediate_versions() {
+  local name="$1" before="$2" after="$3"
+  [[ -n "$before" && -n "$after" && "$before" != "$after" ]] || return 0
+  [[ "$(original_input_field "$name" type)" == "github" ]] || return 0
+
+  local ver rev alias
+  while IFS=$'\t' read -r ver rev; do
+    [[ -n "$ver" ]] || continue
+    alias=$(materialize_version_package "$name" "$ver" "$rev")
+    [[ -n "$alias" ]] && printf '%s\n' "$alias"
+  done < <(upstream_tag_revs "$name" | intermediate_release_versions "$before" "$after")
+  return 0
 }
 
 cmd_pin() {
@@ -2674,6 +2745,10 @@ cmd_branch() {
   if [[ -n "$before_primary" && -n "$after_primary" && "$before_primary" != "$after_primary" ]]; then
     archived_alias=$(materialize_version_package "$name" "$before_primary" "$before_rev")
     [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
+    # Every upstream release skipped over in between, oldest first.
+    while IFS= read -r archived_alias; do
+      [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
+    done < <(materialize_intermediate_versions "$name" "$before_primary" "$after_primary")
     archived_alias=$(materialize_version_package "$name" "$after_primary" "$after_rev")
     [[ -n "$archived_alias" ]] && archived_aliases+=("$archived_alias")
   fi
@@ -2853,6 +2928,11 @@ __version-changes)
     format_version_change "$alias" "$old_v" "$new_v"
     echo
   done < <(version_changes "$1" "$2")
+  ;;
+__intermediate-versions)
+  shift
+  [[ $# -eq 2 ]] || die "Usage: inputman __intermediate-versions <before> <after>  (tag<TAB>rev lines on stdin)"
+  intermediate_release_versions "$1" "$2"
   ;;
 __write-news-entry)
   shift
