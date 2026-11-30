@@ -169,6 +169,38 @@
         pre-commit-hooks.follows = "pre-commit-hooks";
       };
     };
+
+    roll-flow-0_2_18 = {
+      url = "github:gignsky/roll-flow/4da93ca3728e129f1af2a9f71f0d8dec5f5ce878";
+      inputs = {
+        nixpkgs.follows = "nixpkgs-unstable";
+        pre-commit-hooks.follows = "pre-commit-hooks";
+      };
+    };
+
+    roll-flow-0_2_19 = {
+      url = "github:gignsky/roll-flow/e64d7471a583b2a0743e51040462c85f8a975acb";
+      inputs = {
+        nixpkgs.follows = "nixpkgs-unstable";
+        pre-commit-hooks.follows = "pre-commit-hooks";
+      };
+    };
+
+    roll-flow-0_2_20 = {
+      url = "github:gignsky/roll-flow/4584c087d9cc36d38e058dca0b5d274c9ffa79dd";
+      inputs = {
+        nixpkgs.follows = "nixpkgs-unstable";
+        pre-commit-hooks.follows = "pre-commit-hooks";
+      };
+    };
+
+    roll-flow-0_2_21 = {
+      url = "github:gignsky/roll-flow/3cdd833f156d8c47474ff9b6b5f195c79763cb30";
+      inputs = {
+        nixpkgs.follows = "nixpkgs-unstable";
+        pre-commit-hooks.follows = "pre-commit-hooks";
+      };
+    };
   };
 
   outputs =
